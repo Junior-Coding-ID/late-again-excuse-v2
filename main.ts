@@ -1,32 +1,34 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+// late-again-one-line-v2 — main.ts (chunk 1)
+// Reads entry.txt (same directory as this script) and prints it verbatim.
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const text = readFileSync(join(here, "entry.txt"), "utf8");
+const entryPath = join(here, "entry.txt");
 
-// Gate (RULES.txt): UTF-8 text of 1 to 140 characters, not only white space.
-if (text.length < 1 || text.length > 140) {
-  throw new Error(`entry length ${text.length} outside 1-140 characters`);
+let entry: string;
+try {
+  entry = readFileSync(entryPath, "utf8");
+} catch (err) {
+  process.stderr.write(`ERROR: cannot read entry.txt at ${entryPath}\n`);
+  process.exit(1);
 }
-if (text.trim().length === 0) {
-  throw new Error("entry is only white space");
+
+if (entry.endsWith("\n")) {
+  process.stderr.write("GATE FAIL: entry.txt must not end with a trailing newline\n");
+  process.exit(1);
 }
-if (text.endsWith("\n")) {
-  throw new Error("entry must not end with a trailing newline");
+
+// Gate check (bounty: one line, 1-140 chars).
+const failures: string[] = [];
+if (entry.length < 1 || entry.length > 140) failures.push(`chars ${entry.length} out of 1-140`);
+if (entry.includes("\n")) failures.push("entry is not a single line");
+if (entry !== entry.trim()) failures.push("leading/trailing whitespace present");
+if (!/^[\x00-\x7F]*$/.test(entry)) failures.push("non-ASCII characters present");
+if (failures.length > 0) {
+  process.stderr.write(`GATE FAIL: ${failures.join("; ")}\n`);
+  process.exit(1);
 }
-// One sentence: exactly one sentence-terminating mark at the end.
-const terminators = (text.match(/[.!?]/g) ?? []).length;
-if (terminators !== 1 || !/[.!?]$/.test(text)) {
-  throw new Error("entry must be exactly one sentence");
-}
-// Write byte-for-byte to /output/entry.txt (no trailing newline added).
-const outDir = "/output";
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "entry.txt"), text, "utf8");
-// Verify the write: read back and compare byte-for-byte.
-const written = readFileSync(join(outDir, "entry.txt"), "utf8");
-if (written !== text) {
-  throw new Error("verify failed: /output/entry.txt differs from entry.txt");
-}
-console.log(`wrote ${text.length} characters to /output/entry.txt`);
+
+process.stdout.write(entry + "\n");
